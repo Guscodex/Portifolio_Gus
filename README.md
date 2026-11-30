@@ -82,5 +82,6 @@ npm run build
 
 Para publicar no **GitHub Pages**:
 1. Faça push do repositório para o GitHub.
-2. Publique o conteúdo gerado em `dist/` via GitHub Actions (`actions/upload-pages-artifact` + `actions/deploy-pages`) ou branch `gh-pages`.
+2. Em *Settings → Pages → Build and deployment → Source*, selecione **GitHub Actions** (uma única vez).
+   O workflow `.github/workflows/deploy-pages.yml` publica o site automaticamente a cada push na `main` (ou manualmente em *Actions → Deploy to GitHub Pages → Run workflow*).
 3. Todas as rotas funcionam via hash (`#home`, `#ux-ui`, `#projects`, `#consulting`, `#trajectory`, `#lab`, `#contact`) e todos os assets usam caminhos relativos (`./assets/...`), garantindo funcionamento tanto em domínio raiz quanto em subcaminho `usuario.github.io/repositorio/`.
