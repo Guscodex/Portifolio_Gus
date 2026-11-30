@@ -44,7 +44,7 @@ A Access Key é **pública**: ela só consegue entregar mensagens para o e-mail 
 
 ### Passo 2 — Configurar no projeto
 
-Defina a variável de ambiente de build `VITE_WEB3FORMS_ACCESS_KEY`:
+A chave já está definida como padrão em `src/config/contactConfig.ts` (`DEFAULT_WEB3FORMS_ACCESS_KEY`), então o envio funciona sem configuração extra. Para trocá-la sem editar o código, defina a variável de ambiente de build `VITE_WEB3FORMS_ACCESS_KEY`:
 
 - **Local:** crie um arquivo `.env.local` na raiz com
   ```bash
