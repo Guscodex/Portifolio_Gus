@@ -1,7 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import emailjs from '@emailjs/browser';
-import { AnimatePresence, motion } from 'motion/react';
-import type { User } from 'firebase/auth';
 import {
   AlertCircle,
   ArrowUpRight,
@@ -9,38 +6,22 @@ import {
   CheckCircle2,
   Copy,
   Loader2,
-  LogOut,
   Mail,
   Send,
-  ShieldCheck,
-  X,
 } from 'lucide-react';
-import { CONTACT_CONFIG, isEmailJsConfigured } from '../config/contactConfig';
+import { CONTACT_CONFIG, isDirectDeliveryConfigured } from '../config/contactConfig';
 import { PROFILE } from '../data/portfolioData';
 import { getLocalizedServices } from '../data/localizedContent';
 import { useLanguage } from '../i18n/LanguageContext';
 import { PageHero, StatusText, type NavigateFn } from '../components/SharedUI';
-import { GoogleSignInButton } from '../components/GoogleSignInButton';
-import { EDITORIAL_EASE, RevealBlock } from '../components/MotionPrimitives';
-import {
-  getGmailAccessToken,
-  initGmailAuth,
-  sendContactEmailViaGmail,
-  signInWithGoogleForGmail,
-  signOutGmail,
-} from '../services/gmailService';
+import { RevealBlock } from '../components/MotionPrimitives';
+import { BookingSection } from '../components/BookingSection';
+import { sendContactMessage } from '../services/contactService';
 
 const STORAGE_DRAFT_KEY = 'gvs:v2:contactDraft';
 const STORAGE_LAST_SENT_KEY = 'gvs:v2:contactLastSent';
 
 type FormState = 'idle' | 'validating' | 'sending' | 'success' | 'error';
-
-interface PendingGmailDispatch {
-  subject: string;
-  body: string;
-  replyTo: string;
-  mailto: string;
-}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -54,16 +35,7 @@ export function ContactView({
   const { lang, dict } = useLanguage();
   const services = getLocalizedServices(lang);
   const contactTypes = dict.contact.types;
-  const emailJsReady = isEmailJsConfigured();
-
-  // Google / Gmail OAuth state (token kept strictly in memory)
-  const [gmailUser, setGmailUser] = useState<User | null>(null);
-  const [gmailToken, setGmailToken] = useState<string | null>(() => getGmailAccessToken());
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [pendingGmailSend, setPendingGmailSend] = useState<PendingGmailDispatch | null>(null);
-
-  const isGmailConnected = Boolean(gmailUser && gmailToken);
+  const directReady = isDirectDeliveryConfigured();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -86,30 +58,6 @@ export function ContactView({
     mailto: string;
   } | null>(null);
 
-  // Initialize Firebase Auth listener for Gmail OAuth state
-  useEffect(() => {
-    const unsubscribe = initGmailAuth(
-      (user, token) => {
-        setGmailUser(user);
-        setGmailToken(token);
-      },
-      () => {
-        setGmailUser(null);
-        setGmailToken(null);
-      }
-    );
-    return () => unsubscribe();
-  }, []);
-
-  // Close confirmation modal on Escape when not actively sending
-  useEffect(() => {
-    if (!pendingGmailSend || formState === 'sending') return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPendingGmailSend(null);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [pendingGmailSend, formState]);
 
   // Restore draft or prefill from clicked service/UX-UI CTA
   useEffect(() => {
@@ -162,34 +110,6 @@ export function ContactView({
     }
   }, [name, email, org, contactTypeIdx, subject, message]);
 
-  const handleGoogleSignIn = async () => {
-    setIsLoggingIn(true);
-    setAuthError(null);
-    try {
-      const result = await signInWithGoogleForGmail();
-      setGmailUser(result.user);
-      setGmailToken(result.accessToken);
-      if (!name.trim() && result.user.displayName) {
-        setName(result.user.displayName);
-      }
-      if (!email.trim() && result.user.email) {
-        setEmail(result.user.email);
-      }
-      setFallbackMailto(null);
-    } catch {
-      setAuthError(dict.contact.gmailAuthError);
-    } finally {
-      setIsLoggingIn(false);
-    }
-  };
-
-  const handleGoogleSignOut = async () => {
-    await signOutGmail();
-    setGmailUser(null);
-    setGmailToken(null);
-    setPendingGmailSend(null);
-  };
-
   const copyDirectEmail = async () => {
     try {
       await navigator.clipboard.writeText(CONTACT_CONFIG.DESTINATION_EMAIL);
@@ -226,7 +146,6 @@ export function ContactView({
     setFormState('validating');
     setStatusFeedback(null);
     setFallbackMailto(null);
-    setAuthError(null);
 
     // 1. Honeypot spam protection
     if (honeypot.trim().length > 0) {
@@ -248,8 +167,8 @@ export function ContactView({
       return;
     }
 
-    // 3. Client-side rate limit check (enforced for live Gmail or EmailJS dispatch)
-    if (isGmailConnected || emailJsReady) {
+    // 3. Client-side rate limit check
+    if (directReady) {
       try {
         const lastRaw = localStorage.getItem(STORAGE_LAST_SENT_KEY);
         if (lastRaw) {
@@ -267,20 +186,8 @@ export function ContactView({
 
     const pkg = buildMailtoPackage();
 
-    // 4. Direct Gmail API flow — ALWAYS require explicit user confirmation dialog before sending!
-    if (isGmailConnected) {
-      setFormState('idle');
-      setPendingGmailSend({
-        subject: pkg.subject,
-        body: pkg.body,
-        replyTo: email.trim(),
-        mailto: pkg.mailto,
-      });
-      return;
-    }
-
-    // 5. Honest fallback when neither Gmail OAuth nor EmailJS keys are active
-    if (!emailJsReady) {
+    // 4. Honest fallback when direct delivery isn't configured
+    if (!directReady) {
       setFallbackMailto({
         subject: pkg.subject,
         body: pkg.body,
@@ -290,25 +197,18 @@ export function ContactView({
       return;
     }
 
-    // 6. Optional EmailJS delivery when configured
+    // 5. Direct delivery to the owner's inbox (Web3Forms)
     setFormState('sending');
     try {
-      await emailjs.send(
-        CONTACT_CONFIG.EMAILJS_SERVICE_ID,
-        CONTACT_CONFIG.EMAILJS_TEMPLATE_ID,
-        {
-          from_name: name.trim(),
-          from_email: email.trim(),
-          reply_to: email.trim(),
-          organization: org.trim() || '—',
-          contact_type: pkg.selectedType,
-          subject: subject.trim(),
-          message: message.trim(),
-          sent_at: pkg.sentAt,
-          to_email: CONTACT_CONFIG.DESTINATION_EMAIL,
-        },
-        { publicKey: CONTACT_CONFIG.EMAILJS_PUBLIC_KEY }
-      );
+      await sendContactMessage({
+        name: name.trim(),
+        email: email.trim(),
+        organization: org.trim(),
+        contactType: pkg.selectedType,
+        subject: subject.trim(),
+        message: message.trim(),
+        sentAt: pkg.sentAt,
+      });
 
       try {
         localStorage.setItem(STORAGE_LAST_SENT_KEY, String(Date.now()));
@@ -335,65 +235,6 @@ export function ContactView({
     }
   };
 
-  // Executes only after explicit user confirmation in the Gmail confirmation dialog
-  const handleConfirmGmailSend = async () => {
-    if (!pendingGmailSend) return;
-    const token = gmailToken || getGmailAccessToken();
-
-    if (!token) {
-      setPendingGmailSend(null);
-      setGmailUser(null);
-      setGmailToken(null);
-      setFormState('error');
-      setStatusFeedback(dict.contact.gmailSessionExpired);
-      return;
-    }
-
-    setFormState('sending');
-    try {
-      await sendContactEmailViaGmail(
-        {
-          to: CONTACT_CONFIG.DESTINATION_EMAIL,
-          replyTo: pendingGmailSend.replyTo,
-          subject: pendingGmailSend.subject,
-          body: pendingGmailSend.body,
-        },
-        token
-      );
-
-      try {
-        localStorage.setItem(STORAGE_LAST_SENT_KEY, String(Date.now()));
-        localStorage.removeItem(STORAGE_DRAFT_KEY);
-      } catch {
-        // ignore
-      }
-
-      setPendingGmailSend(null);
-      setFormState('success');
-      setStatusFeedback(dict.contact.gmailSuccessMessage);
-      setSubject('');
-      setMessage('');
-      setOrg('');
-    } catch (err) {
-      const isAuthExpired = err instanceof Error && err.message === 'GMAIL_AUTH_EXPIRED';
-      if (isAuthExpired) {
-        setGmailUser(null);
-        setGmailToken(null);
-      }
-      const fallback = {
-        subject: pendingGmailSend.subject,
-        body: pendingGmailSend.body,
-        mailto: pendingGmailSend.mailto,
-      };
-      setPendingGmailSend(null);
-      setFormState('error');
-      setStatusFeedback(
-        isAuthExpired ? dict.contact.gmailSessionExpired : dict.contact.errorMessage
-      );
-      setFallbackMailto(fallback);
-    }
-  };
-
   const copyPrepared = async () => {
     if (!fallbackMailto) return;
     try {
@@ -415,19 +256,9 @@ export function ContactView({
     error: 'risk',
   };
 
-  const deliveryModeLabel = isGmailConnected
-    ? dict.contact.gmailModeActive
-    : emailJsReady
-      ? dict.contact.modeDirect
-      : dict.contact.modeFallback;
-
-  const deliveryModeTone = isGmailConnected || emailJsReady ? 'ok' : 'info';
-
-  const formLeadCopy = isGmailConnected
-    ? dict.contact.gmailLeadConnected
-    : emailJsReady
-      ? dict.contact.formLeadConfigured
-      : dict.contact.formLeadFallback;
+  const deliveryModeLabel = directReady ? dict.contact.modeDirect : dict.contact.modeFallback;
+  const deliveryModeTone = directReady ? 'ok' : 'info';
+  const formLeadCopy = directReady ? dict.contact.formLeadConfigured : dict.contact.formLeadFallback;
 
   return (
     <div>
@@ -443,7 +274,7 @@ export function ContactView({
 
       <section className="max-w-[1180px] mx-auto px-4 sm:px-8 py-14">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          {/* Direct Channels & Gmail Connection Card */}
+          {/* Direct Channels & Delivery Status */}
           <RevealBlock mode="mount" y={14} className="lg:col-span-5 space-y-6">
             <div className="space-y-3">
               <p className="font-mono-tech text-xs text-[var(--muted)]">
@@ -524,62 +355,20 @@ export function ContactView({
               </div>
             </div>
 
-            {/* Gmail Connection Panel */}
             <div className="bg-[var(--surface)] border border-[var(--line)] rounded-xl p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="font-mono-tech text-xs text-[var(--muted)]">
-                  {dict.contact.gmailTitle}
+                  {dict.contact.deliveryModeLabel}
                 </p>
                 <StatusText tone={deliveryModeTone} label={deliveryModeLabel} />
               </div>
-
-              {isGmailConnected && gmailUser ? (
-                <div className="pt-1 space-y-3">
-                  <div className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[var(--paper)] border border-[var(--line)]">
-                    <div className="min-w-0">
-                      <p className="font-mono-tech text-[11px] text-[var(--muted)]">
-                        {dict.contact.gmailConnectedAs}
-                      </p>
-                      <p className="text-sm font-medium text-[var(--ink)] truncate">
-                        {gmailUser.email || gmailUser.displayName}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleGoogleSignOut}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--line-strong)] text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)] transition-colors shrink-0 cursor-pointer"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      {dict.contact.gmailSignOutBtn}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-3 pt-1">
-                  <p className="text-xs text-[var(--ink-2)] leading-relaxed">
-                    {dict.contact.gmailDisconnected}
-                  </p>
-                  <GoogleSignInButton
-                    onClick={handleGoogleSignIn}
-                    loading={isLoggingIn}
-                    label={dict.contact.gmailSignInBtn}
-                  />
-                </div>
-              )}
-
-              {authError && (
-                <p role="alert" className="text-xs text-[var(--risk)] leading-relaxed">
-                  {authError}
-                </p>
-              )}
-
               <p className="text-xs text-[var(--muted)] leading-relaxed pt-2 border-t border-[var(--line)]">
                 {dict.contact.locationNote}
               </p>
             </div>
           </RevealBlock>
 
-          {/* Contact Form with Direct Gmail Delivery + Confirmation Modal + Mailto Fallback */}
+          {/* Contact Form with Direct Delivery + Mailto Fallback */}
           <RevealBlock mode="mount" delay={0.08} y={16} className="lg:col-span-7">
             <form
               onSubmit={handleSubmit}
@@ -601,26 +390,6 @@ export function ContactView({
                 </div>
               </div>
 
-              {/* Inline Google Sign-In Banner when Gmail isn't connected yet */}
-              {!isGmailConnected && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg bg-[var(--paper)] border border-[var(--line)]">
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-semibold text-[var(--ink)]">
-                      {dict.contact.gmailTitle}
-                    </p>
-                    <p className="text-xs text-[var(--muted)] leading-relaxed">
-                      {dict.contact.gmailDisconnected}
-                    </p>
-                  </div>
-                  <div className="shrink-0">
-                    <GoogleSignInButton
-                      onClick={handleGoogleSignIn}
-                      loading={isLoggingIn}
-                      label={dict.contact.gmailSignInBtn}
-                    />
-                  </div>
-                </div>
-              )}
 
               {/* Honeypot field hidden from screen readers and sighted users */}
               <div aria-hidden="true" className="hidden">
@@ -790,7 +559,7 @@ export function ContactView({
                 >
                   {formState === 'sending' || formState === 'validating' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : isGmailConnected || emailJsReady ? (
+                  ) : directReady ? (
                     <Send className="w-4 h-4" />
                   ) : (
                     <Mail className="w-4 h-4" />
@@ -799,11 +568,9 @@ export function ContactView({
                     ? dict.contact.submitValidating
                     : formState === 'sending'
                       ? dict.contact.submitSending
-                      : isGmailConnected
-                        ? dict.contact.gmailSendBtn
-                        : emailJsReady
-                          ? dict.contact.submitIdle
-                          : dict.contact.submitFallback}
+                      : directReady
+                        ? dict.contact.submitIdle
+                        : dict.contact.submitFallback}
                 </button>
                 <p className="font-mono-tech text-[11px] text-[var(--muted)]">
                   {dict.contact.draftSaved}
@@ -896,129 +663,7 @@ export function ContactView({
         </div>
       </section>
 
-      {/* Explicit User Confirmation Modal before Sending Email via Gmail API */}
-      <AnimatePresence>
-        {pendingGmailSend && (
-          <motion.div
-            key="gmail-confirm-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2, ease: EDITORIAL_EASE }}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="gmail-confirm-title"
-            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4"
-            onClick={() => {
-              if (formState !== 'sending') setPendingGmailSend(null);
-            }}
-          >
-            <motion.div
-              key="gmail-confirm-panel"
-              initial={{ opacity: 0, y: 18, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 10, scale: 0.98 }}
-              transition={{ duration: 0.26, ease: EDITORIAL_EASE }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xl bg-[var(--surface)] border border-[var(--line-strong)] rounded-xl shadow-2xl overflow-hidden"
-            >
-              <div className="p-6 border-b border-[var(--line)] flex items-start justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-[var(--accent)]/12 text-[var(--accent)] flex items-center justify-center shrink-0 mt-0.5">
-                    <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-                  </div>
-                  <div className="space-y-1">
-                    <h3
-                      id="gmail-confirm-title"
-                      className="font-display text-lg font-semibold text-[var(--ink)]"
-                    >
-                      {dict.contact.confirmModalTitle}
-                    </h3>
-                    <p className="text-xs text-[var(--ink-2)] leading-relaxed">
-                      {dict.contact.confirmModalSubtitle}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={formState === 'sending'}
-                  onClick={() => setPendingGmailSend(null)}
-                  aria-label={dict.shared.close}
-                  className="p-1.5 rounded-lg text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--surface-2)] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-[var(--paper)] border border-[var(--line)] rounded-lg p-4">
-                  <div className="space-y-0.5">
-                    <dt className="font-mono-tech text-[11px] text-[var(--muted)]">
-                      {dict.contact.confirmFrom}
-                    </dt>
-                    <dd className="font-medium text-[var(--ink)] break-all">
-                      {gmailUser?.email || gmailUser?.displayName}
-                    </dd>
-                  </div>
-                  <div className="space-y-0.5">
-                    <dt className="font-mono-tech text-[11px] text-[var(--muted)]">
-                      {dict.contact.confirmTo}
-                    </dt>
-                    <dd className="font-medium text-[var(--ink)] break-all">
-                      {CONTACT_CONFIG.DESTINATION_EMAIL}
-                    </dd>
-                  </div>
-                  <div className="space-y-0.5">
-                    <dt className="font-mono-tech text-[11px] text-[var(--muted)]">
-                      {dict.contact.confirmReplyTo}
-                    </dt>
-                    <dd className="text-[var(--ink-2)] break-all">{pendingGmailSend.replyTo}</dd>
-                  </div>
-                  <div className="space-y-0.5">
-                    <dt className="font-mono-tech text-[11px] text-[var(--muted)]">
-                      {dict.contact.fieldSubject}
-                    </dt>
-                    <dd className="font-medium text-[var(--ink)]">{pendingGmailSend.subject}</dd>
-                  </div>
-                </dl>
-
-                <div className="space-y-1.5">
-                  <p className="font-mono-tech text-[11px] text-[var(--muted)]">
-                    {dict.contact.fieldMessage}
-                  </p>
-                  <pre className="p-4 rounded-lg bg-[var(--paper)] border border-[var(--line)] font-sans text-xs text-[var(--ink-2)] whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto">
-                    {pendingGmailSend.body}
-                  </pre>
-                </div>
-              </div>
-
-              <div className="px-6 py-4 border-t border-[var(--line)] bg-[var(--surface-2)]/50 flex flex-wrap items-center justify-end gap-3">
-                <button
-                  type="button"
-                  disabled={formState === 'sending'}
-                  onClick={() => setPendingGmailSend(null)}
-                  className="px-4 py-2 rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--ink-2)] hover:border-[var(--ink)] hover:text-[var(--ink)] disabled:opacity-50 transition-colors cursor-pointer"
-                >
-                  {dict.contact.confirmCancel}
-                </button>
-                <button
-                  type="button"
-                  disabled={formState === 'sending'}
-                  onClick={handleConfirmGmailSend}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[var(--accent)] text-[var(--accent-ink)] hover:bg-[var(--accent-hover)] disabled:opacity-60 text-xs font-medium transition-colors cursor-pointer"
-                >
-                  {formState === 'sending' ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Send className="w-3.5 h-3.5" />
-                  )}
-                  {formState === 'sending' ? dict.contact.submitSending : dict.contact.confirmSend}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <BookingSection />
     </div>
   );
 }

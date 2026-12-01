@@ -14,7 +14,7 @@ Posiciona a atuação profissional na interseção entre **UX/UI Design, Consult
 4. **Consultoria & Funding Hub (`#consulting`)** — Grade executiva das 12 frentes de consultoria com filtro por pilar estratégico e modal de escopo completo, Radar de Maturidade em 11 dimensões, Estratégia, Inovação Aberta, Transformação Digital & IA, Estruturação em 6 fases, Funding Intelligence, Triagem de Aderência, Pipeline de 12 etapas, 7 blocos FINEP e 7 etapas CPSI.
 5. **Trajetória (`#trajectory`)** — Linha do tempo interativa, narrativa de carreira, formação acadêmica, certificações, reconhecimentos e matriz de competências.
 6. **Lab, PMO & Insights (`#lab`)** — Dashboard PMO demonstrativo (KPIs, Gantt, Kanban arrastável e Matriz de Riscos 5×5), Innovation Lab (8 iniciativas) e Insights (artigos técnicos).
-7. **Contato (`#contact`)** — Formulário estático com envio direto para Gmail via **EmailJS** e alternativa transparente via `mailto` + cópia estruturada.
+7. **Contato (`#contact`)** — Formulário estático com envio direto para o Gmail via **Web3Forms** e alternativa transparente via `mailto` + cópia estruturada.
 
 ---
 
@@ -30,65 +30,51 @@ Posiciona a atuação profissional na interseção entre **UX/UI Design, Consult
 
 ---
 
-## Configuração do Formulário de Contato (EmailJS + Gmail)
+## Configuração do Formulário de Contato (Web3Forms → Gmail)
 
-O formulário funciona 100% no front-end usando `@emailjs/browser`. Por segurança, **nunca armazene senhas de e-mail ou chaves privadas no repositório** — o EmailJS utiliza apenas uma **Public Key** restrita ao domínio publicado.
+O formulário envia a mensagem **direto para `gustavovilela58@gmail.com`**, sem servidor próprio, usando o [Web3Forms](https://web3forms.com) (gratuito até 250 envios/mês). O visitante só preenche e clica em **Enviar**; ao responder o e-mail recebido, a resposta vai para o endereço que o visitante informou (`Reply-To`).
 
-### Passo 1 — Criar conta e conectar o Gmail no EmailJS
+### Passo 1 — Gerar a Access Key
 
-1. Acesse [emailjs.com](https://www.emailjs.com/) e crie uma conta gratuita.
-2. Em **Email Services → Add New Service**, escolha **Gmail**.
-3. Conecte a conta `gustavovilela58@gmail.com` via OAuth oficial do Google e salve o **Service ID** gerado (ex.: `service_xxxxxx`).
+1. Acesse [web3forms.com](https://web3forms.com), digite `gustavovilela58@gmail.com` em **Create Access Key**.
+2. A chave chega por e-mail (formato `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`).
+3. (Opcional) No painel do Web3Forms, restrinja os domínios permitidos ao seu GitHub Pages.
 
-### Passo 2 — Criar o Template de E-mail
+A Access Key é **pública**: ela só consegue entregar mensagens para o e-mail em que foi criada, então pode ficar no bundle do site.
 
-Em **Email Templates → Create New Template**, configure:
+### Passo 2 — Configurar no projeto
 
-- **To Email:** `gustavovilela58@gmail.com`
-- **Reply To:** `{{reply_to}}`
-- **Subject:** `[Portfólio] {{contact_type}} — {{subject}}`
-- **Body (exemplo):**
+A chave já está definida como padrão em `src/config/contactConfig.ts` (`DEFAULT_WEB3FORMS_ACCESS_KEY`), então o envio funciona sem configuração extra. Para trocá-la sem editar o código, defina a variável de ambiente de build `VITE_WEB3FORMS_ACCESS_KEY`:
 
-```text
-Novo contato recebido pelo portfólio:
+- **Local:** crie um arquivo `.env.local` na raiz com
+  ```bash
+  VITE_WEB3FORMS_ACCESS_KEY="sua-access-key"
+  ```
+- **GitHub Pages (GitHub Actions):** em *Settings → Secrets and variables → Actions*, crie a variável/secret `VITE_WEB3FORMS_ACCESS_KEY` e passe-a no passo de build (`env: VITE_WEB3FORMS_ACCESS_KEY: ${{ secrets.VITE_WEB3FORMS_ACCESS_KEY }}`).
 
-Nome: {{from_name}}
-E-mail: {{from_email}}
-Organização: {{organization}}
-Tipo de contato: {{contact_type}}
-Assunto: {{subject}}
-Data/Hora: {{sent_at}}
+### O que chega no seu e-mail
 
-Mensagem:
-{{message}}
-```
+- **Assunto:** `[Portfólio] <Tipo de contato> — <Assunto>`
+- **Corpo:** Nome, E-mail, Organização, Tipo de contato, Assunto, Mensagem e data/hora do envio.
 
-Salve o **Template ID** gerado (ex.: `template_xxxxxx`).
+### Proteções e fallback
 
-### Passo 3 — Obter a Public Key e restringir domínios
+- Validação de campos, campo *honeypot* anti-spam e limite de 1 envio a cada 30 s por navegador.
+- Sem a Access Key configurada (ou se o envio falhar), o formulário **nunca simula sucesso**: ele oferece **Abrir no aplicativo de e-mail (`mailto:`)** já preenchido e **Copiar texto completo**.
 
-1. Em **Account → General**, copie sua **Public Key**.
-2. Em **Account → Security**, habilite a lista de domínios permitidos (**Allowed Origins**) adicionando a URL do seu GitHub Pages (ex.: `https://guscodex.github.io`) e `http://localhost:3000` para testes locais.
+---
 
-### Passo 4 — Configurar no projeto
+## Agendamento pelo Google Calendar (a partir das 18h)
 
-Edite o arquivo `src/config/contactConfig.ts` substituindo os placeholders, **ou** defina as variáveis `VITE_EMAILJS_SERVICE_ID`, `VITE_EMAILJS_TEMPLATE_ID` e `VITE_EMAILJS_PUBLIC_KEY` no seu ambiente de build (GitHub Actions Secrets/Variables):
+A página de Contato exibe a **página de agendamento** do Google Calendar (*appointment schedule*). Os horários, conflitos com a sua agenda, convites e o link do Google Meet são todos gerenciados pelo próprio Google Calendar — o site só exibe a página.
 
-```ts
-export const CONTACT_CONFIG = {
-  DESTINATION_EMAIL: 'gustavovilela58@gmail.com',
-  EMAILJS_SERVICE_ID: 'service_xxxxxx',
-  EMAILJS_TEMPLATE_ID: 'template_xxxxxx',
-  EMAILJS_PUBLIC_KEY: 'public_xxxxxx',
-  RATE_LIMIT_MS: 30_000,
-};
-```
+1. No [Google Calendar](https://calendar.google.com), clique em **Criar → Agenda de horários** (*Appointment schedule*).
+2. Defina a duração (ex.: 30 min) e a **disponibilidade semanal a partir das 18:00** (ex.: seg–sex, 18:00–21:00), fuso `(GMT-03:00) Brasília`.
+3. Em **Agenda verificada**, deixe sua agenda principal marcada para bloquear horários ocupados; ative **Google Meet**.
+4. Salve, clique em **Compartilhar → Página de agendamento** e copie o link.
+5. Cole o link em `DEFAULT_GOOGLE_CALENDAR_BOOKING_URL` (`src/config/contactConfig.ts`) ou na variável de build `VITE_GOOGLE_CALENDAR_BOOKING_URL`.
 
-### Comportamento do fallback `mailto`
-
-Enquanto os valores em `src/config/contactConfig.ts` permanecerem como placeholders (ou caso ocorra falha de rede no envio via EmailJS):
-- O formulário **nunca simula um envio bem-sucedido**.
-- Ele valida todos os campos, informa de forma transparente o estado da integração e disponibiliza o botão **Abrir no aplicativo de e-mail (`mailto:`)** já preenchido com assunto e corpo estruturado, além de **Copiar texto completo**.
+Links completos (`https://calendar.google.com/calendar/appointments/...`) aparecem **embutidos** na página; links curtos (`https://calendar.app.google/...`) aparecem como botão que abre em nova aba. Sem link configurado, a seção fica oculta.
 
 ---
 
@@ -110,5 +96,6 @@ npm run build
 
 Para publicar no **GitHub Pages**:
 1. Faça push do repositório para o GitHub.
-2. Publique o conteúdo gerado em `dist/` via GitHub Actions (`actions/upload-pages-artifact` + `actions/deploy-pages`) ou branch `gh-pages`.
+2. Em *Settings → Pages → Build and deployment → Source*, selecione **GitHub Actions** (uma única vez).
+   O workflow `.github/workflows/deploy-pages.yml` publica o site automaticamente a cada push na `main` (ou manualmente em *Actions → Deploy to GitHub Pages → Run workflow*).
 3. Todas as rotas funcionam via hash (`#home`, `#ux-ui`, `#projects`, `#consulting`, `#trajectory`, `#lab`, `#contact`) e todos os assets usam caminhos relativos (`./assets/...`), garantindo funcionamento tanto em domínio raiz quanto em subcaminho `usuario.github.io/repositorio/`.
