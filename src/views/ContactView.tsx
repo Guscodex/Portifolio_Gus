@@ -15,6 +15,7 @@ import { getLocalizedServices } from '../data/localizedContent';
 import { useLanguage } from '../i18n/LanguageContext';
 import { PageHero, StatusText, type NavigateFn } from '../components/SharedUI';
 import { RevealBlock } from '../components/MotionPrimitives';
+import { BookingSection } from '../components/BookingSection';
 import { sendContactMessage } from '../services/contactService';
 
 const STORAGE_DRAFT_KEY = 'gvs:v2:contactDraft';
@@ -661,6 +662,8 @@ export function ContactView({
           </RevealBlock>
         </div>
       </section>
+
+      <BookingSection />
     </div>
   );
 }

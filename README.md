@@ -64,6 +64,20 @@ A chave já está definida como padrão em `src/config/contactConfig.ts` (`DEFAU
 
 ---
 
+## Agendamento pelo Google Calendar (a partir das 18h)
+
+A página de Contato exibe a **página de agendamento** do Google Calendar (*appointment schedule*). Os horários, conflitos com a sua agenda, convites e o link do Google Meet são todos gerenciados pelo próprio Google Calendar — o site só exibe a página.
+
+1. No [Google Calendar](https://calendar.google.com), clique em **Criar → Agenda de horários** (*Appointment schedule*).
+2. Defina a duração (ex.: 30 min) e a **disponibilidade semanal a partir das 18:00** (ex.: seg–sex, 18:00–21:00), fuso `(GMT-03:00) Brasília`.
+3. Em **Agenda verificada**, deixe sua agenda principal marcada para bloquear horários ocupados; ative **Google Meet**.
+4. Salve, clique em **Compartilhar → Página de agendamento** e copie o link.
+5. Cole o link em `DEFAULT_GOOGLE_CALENDAR_BOOKING_URL` (`src/config/contactConfig.ts`) ou na variável de build `VITE_GOOGLE_CALENDAR_BOOKING_URL`.
+
+Links completos (`https://calendar.google.com/calendar/appointments/...`) aparecem **embutidos** na página; links curtos (`https://calendar.app.google/...`) aparecem como botão que abre em nova aba. Sem link configurado, a seção fica oculta.
+
+---
+
 ## Desenvolvimento local e publicação no GitHub Pages
 
 ```bash

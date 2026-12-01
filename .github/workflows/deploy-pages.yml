@@ -37,6 +37,7 @@ jobs:
         env:
           # Optional: overrides the default key in src/config/contactConfig.ts
           VITE_WEB3FORMS_ACCESS_KEY: ${{ vars.VITE_WEB3FORMS_ACCESS_KEY }}
+          VITE_GOOGLE_CALENDAR_BOOKING_URL: ${{ vars.VITE_GOOGLE_CALENDAR_BOOKING_URL }}
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

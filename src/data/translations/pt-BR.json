@@ -548,6 +548,11 @@
       "Parcerias",
       "Oportunidades profissionais",
       "Outros"
-    ]
+    ],
+    "bookingKicker": "Agenda",
+    "bookingTitle": "Agende uma conversa",
+    "bookingLead": "Escolha um horário livre na minha agenda. Atendo a partir das 18h (horário de Brasília); a confirmação e o link do Google Meet chegam no seu e-mail.",
+    "bookingOpen": "Abrir agenda em nova aba",
+    "bookingIframeTitle": "Agenda de horários disponíveis (Google Calendar)"
   }
 }

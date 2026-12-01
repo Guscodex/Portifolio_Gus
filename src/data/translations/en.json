@@ -548,6 +548,11 @@
       "Partnerships",
       "Career Opportunities",
       "Other"
-    ]
+    ],
+    "bookingKicker": "Schedule",
+    "bookingTitle": "Book a call",
+    "bookingLead": "Pick a free slot on my calendar. I take calls from 6 PM (Brasília time, UTC−3); the confirmation and Google Meet link arrive in your inbox.",
+    "bookingOpen": "Open calendar in a new tab",
+    "bookingIframeTitle": "Available time slots (Google Calendar)"
   }
 }
