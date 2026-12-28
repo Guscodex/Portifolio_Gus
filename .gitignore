@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# repositório próprio (github.com/Guscodex/anatomia-do-design)
+anatomia-do-design/
